@@ -2,7 +2,6 @@ package com.example;
 
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
@@ -44,52 +43,42 @@ public class Main {
         String[] parti = richiesta.trim().split("\\s+");
 
         if (parti.length == 0 || parti[0].isEmpty()) {
-            badRequest = true;   // corretto: prima era false e il 400 non partiva mai
+            badRequest = true;
             ok = false;
         }
 
         File cartella = new File("documenti");
-        String nomeFile;
+        String nomeFile = "";
 
         if (parti[0].equalsIgnoreCase("LEGGI")) {
             if (parti.length < 2) {
-                badRequest = true;   // idem
+                badRequest = true;
                 ok = false;
-                nomeFile = "";       // evita ArrayIndexOutOfBoundsException su parti[1]
+                nomeFile = "";
             } else {
                 nomeFile = parti[1];
             }
         } else {
-            // nessun comando: il primo token è direttamente il nome del file
             nomeFile = parti[0];
         }
 
         File file = new File(cartella, nomeFile);
 
-        // Se il nome non esiste e non ha estensione, cerca nella cartella
-        // un file il cui nome base corrisponda
-        if (!file.isFile() && !nomeFile.contains(".")) {
-
-            File[] files = cartella.listFiles(); // può essere null
-
+        if (ok && !file.isFile() && !nomeFile.contains(".")) {
+            File[] files = cartella.listFiles();
             if (files != null) {
                 for (File f : files) {
-
                     if (!f.isFile()) {
                         continue;
                     }
-
                     String nomeCompleto = f.getName();
                     String nomeSenzaEstensione;
-
                     if (nomeCompleto.contains(".")) {
                         nomeSenzaEstensione = nomeCompleto.substring(0, nomeCompleto.lastIndexOf('.'));
                     } else {
                         nomeSenzaEstensione = nomeCompleto;
                     }
-
                     if (nomeSenzaEstensione.equalsIgnoreCase(nomeFile)) {
-                        // trovato: aggiorno nome e file col nome completo
                         nomeFile = nomeCompleto;
                         file = f;
                         break;
@@ -98,7 +87,7 @@ public class Main {
             }
         }
 
-        if (!file.isFile()) {
+        if (ok && !file.isFile()) {
             if (parti[0].equalsIgnoreCase("LEGGI")) {
                 notFound = true;
             } else {
@@ -107,32 +96,39 @@ public class Main {
             ok = false;
         }
 
-        //try (BufferedReader lettoreFile = new BufferedReader(
-                //new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8))) {
+        if (ok) {
             byte[] dati = Files.readAllBytes(file.toPath());
             String contenuto = new String(dati, StandardCharsets.UTF_8);
-            // Risponde OK con l'estensione reale del file trovato
-                String estensione = nomeFile.substring(nomeFile.lastIndexOf('.') + 1);
-                for(String[] tipo : TIPI) {
-                    if (tipo[0].equalsIgnoreCase(estensione)) {
-                        if (ok) out.println("200 OK");
-                        else if (badRequest) out.println("400 Bad Request");
-                        else if (notFound) out.println("404 Not Found");
-                        else if (notImplemented) out.println("501 Not Implemented");
-                        out.println("Content-Type: " + tipo[1]);
-                        out.println("Content-Length: " + dati.length);
-                        out.println();
-                        out.print(contenuto);
-                        out.flush();   // print() non svuota il buffer da solo
-                        break;
-                    }
+            String estensione = nomeFile.substring(nomeFile.lastIndexOf('.') + 1);
+
+            // ---- MODIFICA: flag per sapere se il tipo è stato gestito ----
+            boolean trovato = false;
+            for (String[] tipo : TIPI) {
+                if (tipo[0].equalsIgnoreCase(estensione)) {
+                    out.println("200 OK");
+                    out.println("Content-Type: " + tipo[1]);
+                    out.println("Content-Length: " + dati.length);
+                    out.println();
+                    out.print(contenuto);
+                    out.flush();
+                    trovato = true;
+                    break;
                 }
+            }
 
-
-
-       // } catch (IOException e) {
-        //    out.println("500 Internal Server Error ");
-       // }
+            // Estensione esistente ma non supportata: rispondi comunque
+            if (!trovato) {
+                out.println("501 Not Implemented");
+                out.println();
+                out.flush();
+            }
+        } else {
+            if (badRequest) out.println("400 Bad Request");
+            else if (notFound) out.println("404 Not Found");
+            else if (notImplemented) out.println("501 Not Implemented");
+            out.println();
+            out.flush();
+        }
 
         ss.close();
         s.close();
